@@ -1,0 +1,452 @@
+from __future__ import annotations
+
+from typing import Dict, Any, Optional, List
+import re
+
+from ir.dag import ProtocolDAG, DagNode, OpKind
+
+
+DEFAULT_LABWARE_MAXVOL = {
+    "96_deepwell": 2000.0,
+    "deepwell": 2000.0,
+    "96_wellplate": 200.0,
+    "pcr": 100.0,
+    "reservoir": 15000.0,
+    "tube": 2000.0,
+}
+
+DEFAULT_INSTRUMENTS = [
+    {
+        "name": "p20_single_gen2",
+        "mount": "left",
+        "min": 1.0,
+        "max": 20.0,
+        "tipracks": ["tiprack_20"],
+    },
+    {
+        "name": "p300_single_gen2",
+        "mount": "right",
+        "min": 20.0,
+        "max": 300.0,
+        "tipracks": ["tiprack_300"],
+    },
+    {
+        "name": "p1000_single_gen2",
+        "mount": "left",
+        "min": 100.0,
+        "max": 1000.0,
+        "tipracks": ["tiprack_1000"],
+    },
+]
+
+
+def _safe_float(x: Any, default: Optional[float] = None) -> Optional[float]:
+    try:
+        if x is None:
+            return default
+        return float(x)
+    except Exception:
+        return default
+
+
+def _norm_kind(value: Any) -> str:
+    return str(value or "").strip().lower()
+
+
+def _guess_max_volume(labware_name: str) -> Optional[float]:
+    name = str(labware_name or "").lower()
+
+    for key, val in DEFAULT_LABWARE_MAXVOL.items():
+        if key in name:
+            return val
+
+    if "2000ul" in name:
+        return 2000.0
+    if "1000ul" in name:
+        return 1000.0
+    if "300ul" in name:
+        return 300.0
+    if "200ul" in name:
+        return 200.0
+    if "100ul" in name:
+        return 100.0
+    if "15ml" in name:
+        return 15000.0
+    if "50ml" in name:
+        return 50000.0
+
+    return None
+
+
+def _choose_pipette(volume_ul: float) -> str:
+    if volume_ul <= 20:
+        return "p20_single_gen2"
+    if volume_ul <= 300:
+        return "p300_single_gen2"
+    return "p1000_single_gen2"
+
+
+def _well_alias(location: Any) -> Optional[str]:
+    if location is None:
+        return None
+
+    s = str(location).strip()
+    if not s:
+        return None
+
+    s = s.replace("[", "/").replace("]", "")
+    s = s.replace("'", "").replace('"', "")
+    s = s.replace(".", "/")
+
+    if "/" not in s and re.match(r"^[A-H]\d{1,2}$", s):
+        return f"unknown/{s}"
+
+    return s
+
+
+def _extract_reagent(action: Dict[str, Any]) -> Optional[str]:
+    for key in ["reagent", "liquid", "name", "material", "content"]:
+        if action.get(key):
+            return str(action[key])
+    src = str(action.get("source") or "")
+    if src:
+        return src.split("/")[0]
+    return "unknown_reagent"
+
+
+def _extract_source(action: Dict[str, Any]) -> Optional[str]:
+    for key in ["source", "src", "from", "from_well", "source_well"]:
+        if action.get(key):
+            return _well_alias(action[key])
+    return None
+
+
+def _extract_dest(action: Dict[str, Any]) -> Optional[str]:
+    for key in ["destination", "dest", "dst", "to", "to_well", "target", "target_well"]:
+        if action.get(key):
+            return _well_alias(action[key])
+    return None
+
+
+def _extract_volume(action: Dict[str, Any], default: float = 10.0) -> float:
+    for key in ["volume_ul", "volume", "vol", "amount_ul", "ul"]:
+        if key in action:
+            val = _safe_float(action[key])
+            if val is not None:
+                return val
+    return default
+
+
+def _action_type(action: Dict[str, Any]) -> str:
+    for key in ["action_type", "type", "op", "operation", "command"]:
+        if action.get(key):
+            return _norm_kind(action[key])
+    return "transfer"
+
+
+def _add_chain_edge(dag: ProtocolDAG, prev: Optional[str], cur: str) -> None:
+    if prev and prev in dag.nodes and cur in dag.nodes:
+        dag.add_edge(prev, cur, "control", "sequence")
+
+
+def _add_labware_nodes(dag: ProtocolDAG, deck: Dict[str, Any]) -> Dict[str, str]:
+    lw_nodes: Dict[str, str] = {}
+
+    for alias, info in deck.items():
+        if not isinstance(info, dict):
+            continue
+
+        lw_name = info.get("labware") or info.get("name") or info.get("type")
+        if not lw_name:
+            continue
+
+        slot = info.get("slot")
+        try:
+            slot = int(slot) if slot is not None else None
+        except Exception:
+            slot = None
+
+        maxvol = info.get("max_volume_ul")
+        if maxvol is None:
+            maxvol = _guess_max_volume(str(lw_name))
+
+        node = DagNode(
+            kind=OpKind.LOAD_LABWARE,
+            lw_name=str(lw_name),
+            lw_slot=slot,
+            lw_alias=str(alias),
+            lw_maxvol=_safe_float(maxvol),
+            meta={"source": "builder.deck"},
+        )
+        nid = dag.add_node(node)
+        lw_nodes[str(alias)] = nid
+
+    return lw_nodes
+
+
+def _add_instrument_nodes(dag: ProtocolDAG, lw_nodes: Dict[str, str]) -> Dict[str, str]:
+    inst_nodes: Dict[str, str] = {}
+    prev = list(lw_nodes.values())[-1] if lw_nodes else None
+
+    for inst in DEFAULT_INSTRUMENTS:
+        node = DagNode(
+            kind=OpKind.LOAD_INSTRUMENT,
+            lw_name=inst["name"],
+            inst_mount=inst["mount"],
+            inst_min=inst["min"],
+            inst_max=inst["max"],
+            tipracks=list(inst["tipracks"]),
+            meta={"source": "builder.default_instrument"},
+        )
+        nid = dag.add_node(node)
+        _add_chain_edge(dag, prev, nid)
+        inst_nodes[inst["name"]] = nid
+        prev = nid
+
+    return inst_nodes
+
+
+def build_dag(grounded: Dict[str, Any], name: str = "ProtocolIR-DAG") -> ProtocolDAG:
+    """
+    Converts grounded protocol dict into a typed ProtocolDAG.
+
+    Expected grounded shape:
+    {
+        "deck": {
+            "plate": {"labware": "...", "slot": 1, "max_volume_ul": 200},
+            "reservoir": {"labware": "...", "slot": 2}
+        },
+        "actions": [
+            {
+                "action_type": "transfer",
+                "source": "reservoir/A1",
+                "destination": "plate/A1",
+                "volume_ul": 50,
+                "reagent": "buffer"
+            }
+        ]
+    }
+    """
+
+    dag = ProtocolDAG(name=name)
+
+    deck = grounded.get("deck", {}) or {}
+    actions = grounded.get("actions", []) or grounded.get("steps", []) or []
+
+    if not isinstance(deck, dict):
+        deck = {}
+
+    if not isinstance(actions, list):
+        actions = []
+
+    lw_nodes = _add_labware_nodes(dag, deck)
+    inst_nodes = _add_instrument_nodes(dag, lw_nodes)
+
+    last_by_pipette: Dict[str, str] = {}
+    global_last = list(inst_nodes.values())[-1] if inst_nodes else None
+
+    for idx, raw_action in enumerate(actions):
+        if not isinstance(raw_action, dict):
+            continue
+
+        atype = _action_type(raw_action)
+        volume = _extract_volume(raw_action)
+        pipette = raw_action.get("pipette") or _choose_pipette(volume)
+        pipette = str(pipette)
+
+        source = _extract_source(raw_action)
+        dest = _extract_dest(raw_action)
+        reagent = _extract_reagent(raw_action)
+
+        previous = last_by_pipette.get(pipette, global_last)
+
+        if atype in {"comment", "note"}:
+            node = DagNode(
+                kind=OpKind.COMMENT,
+                message=str(raw_action.get("message") or raw_action.get("text") or ""),
+                meta={"action_index": idx, "raw": raw_action},
+            )
+            nid = dag.add_node(node)
+            _add_chain_edge(dag, previous, nid)
+            global_last = nid
+            continue
+
+        if atype in {"delay", "wait", "incubate"}:
+            node = DagNode(
+                kind=OpKind.DELAY,
+                message=str(raw_action.get("duration") or raw_action.get("time") or ""),
+                meta={"action_index": idx, "raw": raw_action},
+            )
+            nid = dag.add_node(node)
+            _add_chain_edge(dag, previous, nid)
+            last_by_pipette[pipette] = nid
+            global_last = nid
+            continue
+
+        if atype in {"mix"}:
+            mix = DagNode(
+                kind=OpKind.MIX,
+                pipette=pipette,
+                volume_ul=volume,
+                dest=dest,
+                source=source,
+                reagent=reagent,
+                reps=int(raw_action.get("reps") or raw_action.get("times") or 3),
+                meta={"action_index": idx, "raw": raw_action},
+            )
+            mix_id = dag.add_node(mix)
+            _add_chain_edge(dag, previous, mix_id)
+            last_by_pipette[pipette] = mix_id
+            global_last = mix_id
+            continue
+
+        if atype in {"aspirate"}:
+            asp = DagNode(
+                kind=OpKind.ASPIRATE,
+                pipette=pipette,
+                volume_ul=volume,
+                source=source,
+                reagent=reagent,
+                meta={"action_index": idx, "raw": raw_action},
+            )
+            asp_id = dag.add_node(asp)
+            _add_chain_edge(dag, previous, asp_id)
+
+            src_alias = (source or "").split("/")[0]
+            if src_alias in lw_nodes:
+                dag.add_edge(lw_nodes[src_alias], asp_id, "data", "source_labware")
+
+            last_by_pipette[pipette] = asp_id
+            global_last = asp_id
+            continue
+
+        if atype in {"dispense"}:
+            disp = DagNode(
+                kind=OpKind.DISPENSE,
+                pipette=pipette,
+                volume_ul=volume,
+                dest=dest,
+                reagent=reagent,
+                meta={"action_index": idx, "raw": raw_action},
+            )
+            disp_id = dag.add_node(disp)
+            _add_chain_edge(dag, previous, disp_id)
+
+            dst_alias = (dest or "").split("/")[0]
+            if dst_alias in lw_nodes:
+                dag.add_edge(disp_id, lw_nodes[dst_alias], "data", "destination_labware")
+
+            last_by_pipette[pipette] = disp_id
+            global_last = disp_id
+            continue
+
+        # Default: transfer
+        pick = DagNode(
+            kind=OpKind.PICK_UP_TIP,
+            pipette=pipette,
+            meta={"action_index": idx, "raw": raw_action},
+        )
+        pick_id = dag.add_node(pick)
+        _add_chain_edge(dag, previous, pick_id)
+
+        asp = DagNode(
+            kind=OpKind.ASPIRATE,
+            pipette=pipette,
+            volume_ul=volume,
+            source=source,
+            reagent=reagent,
+            meta={"action_index": idx, "raw": raw_action},
+        )
+        asp_id = dag.add_node(asp)
+        dag.add_edge(pick_id, asp_id, "control", "pick_to_aspirate")
+
+        src_alias = (source or "").split("/")[0]
+        if src_alias in lw_nodes:
+            dag.add_edge(lw_nodes[src_alias], asp_id, "data", "source_labware")
+
+        disp = DagNode(
+            kind=OpKind.DISPENSE,
+            pipette=pipette,
+            volume_ul=volume,
+            dest=dest,
+            reagent=reagent,
+            meta={"action_index": idx, "raw": raw_action},
+        )
+        disp_id = dag.add_node(disp)
+        dag.add_edge(asp_id, disp_id, "control", "aspirate_to_dispense")
+        dag.add_edge(asp_id, disp_id, "data", "liquid_flow")
+
+        dst_alias = (dest or "").split("/")[0]
+        if dst_alias in lw_nodes:
+            dag.add_edge(disp_id, lw_nodes[dst_alias], "data", "destination_labware")
+
+        if raw_action.get("mix_after", True):
+            mix = DagNode(
+                kind=OpKind.MIX,
+                pipette=pipette,
+                volume_ul=min(volume, 15.0),
+                dest=dest,
+                reagent=reagent,
+                reps=int(raw_action.get("mix_reps") or 3),
+                meta={"action_index": idx, "raw": raw_action},
+            )
+            mix_id = dag.add_node(mix)
+            dag.add_edge(disp_id, mix_id, "control", "dispense_to_mix")
+            before_drop = mix_id
+        else:
+            before_drop = disp_id
+
+        if raw_action.get("drop_tip", True):
+            drop = DagNode(
+                kind=OpKind.DROP_TIP,
+                pipette=pipette,
+                meta={"action_index": idx, "raw": raw_action},
+            )
+            drop_id = dag.add_node(drop)
+            dag.add_edge(before_drop, drop_id, "control", "finish_transfer")
+            last_by_pipette[pipette] = drop_id
+            global_last = drop_id
+        else:
+            last_by_pipette[pipette] = before_drop
+            global_last = before_drop
+
+    return dag
+
+
+if __name__ == "__main__":
+    grounded = {
+        "deck": {
+            "reservoir": {
+                "labware": "nest_12_reservoir_15ml",
+                "slot": 1,
+                "max_volume_ul": 15000,
+            },
+            "plate": {
+                "labware": "nest_96_wellplate_200ul_pcr_full_skirt",
+                "slot": 2,
+                "max_volume_ul": 200,
+            },
+        },
+        "actions": [
+            {
+                "action_type": "transfer",
+                "source": "reservoir/A1",
+                "destination": "plate/A1",
+                "volume_ul": 50,
+                "reagent": "buffer",
+            },
+            {
+                "action_type": "transfer",
+                "source": "reservoir/A2",
+                "destination": "plate/A1",
+                "volume_ul": 25,
+                "reagent": "enzyme",
+            },
+        ],
+    }
+
+    dag = build_dag(grounded, name="builder-smoke-test")
+
+    print("Nodes:", len(dag.nodes))
+    print("Edges:", len(dag.edges))
+    print("Topological order OK:", len(dag.topologi^X

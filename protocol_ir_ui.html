@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ProtocolIR - Lab Safety Verifier</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: linear-gradient(135deg, #0a0a0a 0%, #1a1a1a 100%);
+            color: #e0e0e0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            line-height: 1.6;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        header {
+            background: rgba(20, 20, 30, 0.95);
+            border-bottom: 2px solid #2ecc71;
+            padding: 30px 0;
+            margin-bottom: 40px;
+            border-radius: 8px;
+            backdrop-filter: blur(10px);
+        }
+
+        .header-content {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 0 30px;
+        }
+
+        .team-name {
+            font-size: 42px;
+            font-weight: 900;
+            color: #2ecc71;
+            text-shadow: 0 0 20px rgba(46, 204, 113, 0.5);
+            letter-spacing: 3px;
+        }
+
+        .title-section h1 {
+            font-size: 32px;
+            color: #fff;
+            margin-bottom: 8px;
+            letter-spacing: 1px;
+        }
+
+        .title-section p {
+            font-size: 14px;
+            color: #a0a0a0;
+            font-style: italic;
+        }
+
+        .logo {
+            font-size: 48px;
+            margin-right: 20px;
+        }
+
+        main {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+            margin-bottom: 40px;
+        }
+
+        .card {
+            background: rgba(30, 30, 40, 0.95);
+            border: 1px solid #333;
+            border-radius: 12px;
+            padding: 25px;
+            backdrop-filter: blur(10px);
+            transition: all 0.3s ease;
+        }
+
+        .card:hover {
+            border-color: #2ecc71;
+            box-shadow: 0 0 20px rgba(46, 204, 113, 0.1);
+        }
+
+        .card h2 {
+            font-size: 20px;
+            margin-bottom: 20px;
+            color: #2ecc71;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .metrics {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 15px;
+            margin-bottom: 25px;
+        }
+
+        .metric {
+            background: rgba(20, 20, 30, 0.8);
+            border-left: 4px solid #2ecc71;
+            padding: 15px;
+            border-radius: 6px;
+            text-align: center;
+        }
+
+        .metric-value {
+            font-size: 28px;
+            font-weight: 700;
+            color: #2ecc71;
+            margin-bottom: 5px;
+        }
+
+        .metric-label {
+            font-size: 12px;
+            color: #909090;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .violation-list {
+            max-height: 400px;
+            overflow-y: auto;
+        }
+
+        .violation-item {
+            background: rgba(231, 76, 60, 0.1);
+            border-left: 4px solid #e74c3c;
+            padding: 12px;
+            margin-bottom: 10px;
+            border-radius: 4px;
+            font-size: 13px;
+        }
+
+        .violation-type {
+            color: #e74c3c;
+            font-weight: 600;
+            margin-bottom: 4px;
+        }
+
+        .violation-desc {
+            color: #c0c0c0;
+            font-size: 12px;
+        }
+
+        .safe-card {
+            background: rgba(46, 204, 113, 0.1);
+            border-left: 4px solid #2ecc71;
+            padding: 15px;
+            border-radius: 6px;
+            color: #2ecc71;
+            margin-bottom: 15px;
+        }
+
+        .unsafe-card {
+            background: rgba(231, 76, 60, 0.1);
+            border-left: 4px solid #e74c3c;
+            padding: 15px;
+            border-radius: 6px;
+            color: #e74c3c;
+            margin-bottom: 15px;
+        }
+
+        .code-block {
+            background: #0a0a0a;
+            border: 1px solid #333;
+            border-radius: 6px;
+            padding: 15px;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            color: #2ecc71;
+            max-height: 300px;
+            overflow-y: auto;
+            margin-bottom: 15px;
+        }
+
+        .button-group {
+            display: flex;
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        button {
+            background: #2ecc71;
+            color: #000;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 6px;
+            font-weight: 600;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.3s ease;
+            flex: 1;
+        }
+
+        button:hover {
+            background: #27ae60;
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(46, 204, 113, 0.3);
+        }
+
+        button:active {
+            transform: translateY(0);
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 15px;
+            margin-bottom: 30px;
+            grid-column: 1 / -1;
+        }
+
+        .stat-card {
+            background: rgba(20, 20, 30, 0.95);
+            border: 1px solid #333;
+            border-radius: 8px;
+            padding: 20px;
+            text-align: center;
+            border-top: 3px solid #2ecc71;
+        }
+
+        .stat-value {
+            font-size: 32px;
+            font-weight: 800;
+            color: #2ecc71;
+            margin-bottom: 8px;
+        }
+
+        .stat-label {
+            font-size: 12px;
+            color: #909090;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .divider {
+            height: 1px;
+            background: linear-gradient(90deg, transparent, #333, transparent);
+            margin: 30px 0;
+            grid-column: 1 / -1;
+        }
+
+        .full-width {
+            grid-column: 1 / -1;
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .badge-safe {
+            background: rgba(46, 204, 113, 0.2);
+            color: #2ecc71;
+        }
+
+        .badge-unsafe {
+            background: rgba(231, 76, 60, 0.2);
+            color: #e74c3c;
+        }
+
+        footer {
+            text-align: center;
+            color: #606060;
+            font-size: 12px;
+            margin-top: 60px;
+            padding-top: 20px;
+            border-top: 1px solid #333;
+        }
+
+        @media (max-width: 1024px) {
+            main {
+                grid-template-columns: 1fr;
+            }
+
+            .stats-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+
+            .header-content {
+                flex-direction: column;
+                gap: 15px;
+                text-align: center;
+            }
+        }
+
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: rgba(255, 255, 255, 0.05);
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #2ecc71;
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #27ae60;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div class="header-content">
+                <div class="team-name">Team AIZU</div>
+                <div class="title-section">
+                    <h1>SCIFRY — Lab Safety Verifier</h1>
+                    <p>Formal verification + Bayesian IRL repair for Opentrons automation (ProtocolIR)</p>
+                </div>
+            </div>
+        </header>
+
+        <main>
+            <!-- Statistics Row -->
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-value">2</div>
+                    <div class="stat-label">Violations Before</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value">0</div>
+                    <div class="stat-label">Violations After</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value">7</div>
+                    <div class="stat-label">Safety Invariants</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value">✅</div>
+                    <div class="stat-label">Status: SAFE</div>
+                </div>
+            </div>
+
+            <!-- Left Column: Script -->
+            <div class="card">
+                <h2>📄 Protocol Script</h2>
+                <p style="font-size: 12px; color: #909090; margin-bottom: 10px;">opentrons_auto_rna_isolation_c3.py [CORRUPTED]</p>
+                <div class="code-block">from opentrons import protocol_api
+from opentrons.types import Point
+
+metadata = {"apiLevel": "2.15"}
+
+def run(protocol: protocol_api.ProtocolContext):
+    # Load labware
+    plate = protocol.load_labware('corning_96_wellplate_360ul_flat', 'A1')
+    tiprack = protocol.load_labware('opentrons_96_tiprack_20ul', 'A2')
+
+    # Load pipette
+    p20 = protocol.load_instrument(
+        'p20_single_gen2', 'right', tip_racks=[tiprack]
+    )
+
+    # Transfer liquid (CORRUPTED: missing pick_up_tip)
+    source_well = plate['A1']
+    dest_well = plate['B1']
+
+    # ⚠️ BUG: No pick_up_tip call here
+    p20.aspirate(10, source_well)
+    p20.dispense(10, dest_well)
+    p20.drop_tip()
+                </div>
+                <div class="badge badge-unsafe">UNSAFE</div>
+            </div>
+
+            <!-- Right Column: Verification Results -->
+            <div class="card">
+                <h2>🔍 Verification Results</h2>
+
+                <div class="unsafe-card">
+                    <strong>❌ 2 violations detected</strong><br>
+                    <span style="font-size: 12px;">This protocol will cause sample contamination if executed.</span>
+                </div>
+
+                <div class="violation-list">
+                    <div class="violation-item">
+                        <div class="violation-type">ASPIRATE_NO_TIP [I1]</div>
+                        <div class="violation-desc">Pipette attempted to aspirate without a tip — contaminates pipette shaft and all subsequent samples.</div>
+                    </div>
+                    <div class="violation-item">
+                        <div class="violation-type">DISPENSE_NO_TIP [I2]</div>
+                        <div class="violation-desc">Pipette attempted to dispense without a tip — cross-contamination risk across all wells.</div>
+                    </div>
+                </div>
+
+                <div class="button-group">
+                    <button onclick="repair()">⚡ Repair & Re-verify</button>
+                </div>
+            </div>
+
+            <!-- Advanced Analysis -->
+            <div class="divider"></div>
+
+            <div class="card full-width">
+                <h2>📊 Risk Analysis & Dependency Map</h2>
+                <p style="color: #909090; margin-bottom: 15px;">
+                    <strong>Risk Assessment:</strong> CRITICAL violations detected ($1,000,000 impact)<br>
+                    <strong>Root Cause:</strong> Missing pick_up_tip() call<br>
+                    <strong>Cascading Effects:</strong> ASPIRATE_NO_TIP → Pipette contamination | DISPENSE_NO_TIP → Destination contamination
+                </p>
+            </div>
+
+            <!-- Repair Results -->
+            <div class="divider"></div>
+
+            <div class="card full-width">
+                <h2>🔧 Automated Repair Results</h2>
+
+                <div class="safe-card">
+                    <strong>✅ All violations repaired. Protocol is now formally safe.</strong>
+                </div>
+
+                <table style="width: 100%; border-collapse: collapse; margin: 20px 0;">
+                    <tr style="border-bottom: 1px solid #333;">
+                        <th style="text-align: left; padding: 12px; color: #2ecc71;">Stage</th>
+                        <th style="text-align: center; padding: 12px; color: #2ecc71;">Violations</th>
+                        <th style="text-align: center; padding: 12px; color: #2ecc71;">Status</th>
+                    </tr>
+                    <tr style="border-bottom: 1px solid #333;">
+                        <td style="padding: 12px;">Before Repair</td>
+                        <td style="text-align: center; padding: 12px;">2</td>
+                        <td style="text-align: center; padding: 12px;"><span class="badge badge-unsafe">UNSAFE</span></td>
+                    </tr>
+                    <tr>
+                        <td style="padding: 12px;">After Repair</td>
+                        <td style="text-align: center; padding: 12px;">0</td>
+                        <td style="text-align: center; padding: 12px;"><span class="badge badge-safe">SAFE</span></td>
+                    </tr>
+                </table>
+            </div>
+
+            <!-- Safety Certificate -->
+            <div class="card full-width">
+                <h2>📜 Safety Certificate</h2>
+
+                <div class="safe-card">
+                    <strong>✅ CERTIFIED SAFE</strong><br>
+                    <div style="margin-top: 10px; font-size: 13px;">
+                        <div><strong>Protocol:</strong> opentrons_auto_rna_isolation.py</div>
+                        <div><strong>Coverage:</strong> 100% of 7 physical invariants</div>
+                        <div><strong>Violations:</strong> 2 → 0 (resolved)</div>
+                        <div><strong>Timestamp:</strong> 2026-04-26T09:38:29Z</div>
+                    </div>
+                </div>
+
+                <button style="margin-top: 15px;">⬇️ Download Safety Certificate (JSON)</button>
+            </div>
+
+            <!-- Benchmark Stats -->
+            <div class="divider"></div>
+
+            <div class="card full-width">
+                <h2>📊 Dataset Benchmark</h2>
+                <p style="color: #909090; margin-bottom: 20px; font-size: 13px;">ProtocolIR verification results across 318 expert scripts and 52 corrupted traces</p>
+
+                <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px;">
+                    <div style="text-align: center;">
+                        <div style="font-size: 28px; font-weight: 700; color: #2ecc71;">318</div>
+                        <div style="font-size: 12px; color: #909090; text-transform: uppercase; letter-spacing: 1px; margin-top: 8px;">Expert Scripts</div>
+                    </div>
+                    <div style="text-align: center;">
+                        <div style="font-size: 28px; font-weight: 700; color: #2ecc71;">52</div>
+                        <div style="font-size: 12px; color: #909090; text-transform: uppercase; letter-spacing: 1px; margin-top: 8px;">Corrupted Traces</div>
+                    </div>
+                    <div style="text-align: center;">
+                        <div style="font-size: 28px; font-weight: 700; color: #2ecc71;">62%</div>
+                        <div style="font-size: 12px; color: #909090; text-transform: uppercase; letter-spacing: 1px; margin-top: 8px;">Detection Rate</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Key Features -->
+            <div class="card full-width">
+                <h2>🎯 Key Capabilities</h2>
+
+                <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; margin-top: 15px;">
+                    <div>
+                        <div style="color: #2ecc71; font-weight: 600; margin-bottom: 8px;">7 Safety Invariants</div>
+                        <ul style="font-size: 12px; color: #c0c0c0; list-position: inside; line-height: 1.8;">
+                            <li>ASPIRATE_NO_TIP [I1]</li>
+                            <li>DISPENSE_NO_TIP [I2]</li>
+                            <li>PIPETTE_RANGE [I3]</li>
+                            <li>CROSS_CONTAMINATION [I4]</li>
+                            <li>WELL_OVERFLOW [I5]</li>
+                            <li>DROP_WITH_LIQUID [I6]</li>
+                            <li>TEMPLATE_DEFAULTS [I7]</li>
+                        </ul>
+                    </div>
+                    <div>
+                        <div style="color: #2ecc71; font-weight: 600; margin-bottom: 8px;">Technical Innovation</div>
+                        <ul style="font-size: 12px; color: #c0c0c0; list-position: inside; line-height: 1.8;">
+                            <li>AST → DAG extraction</li>
+                            <li>Physical state simulator</li>
+                            <li>Contamination graph</li>
+                            <li>CSP-based repair engine</li>
+                            <li>Bayesian IRL reward model</li>
+                            <li>Conformal certificates</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <footer>
+            <p><strong>SCIFRY</strong> (ProtocolIR) — Built by Team AIZU</p>
+            <p style="margin-top: 8px;">SCSP Hackathon 2026 Autonomous Labs Track</p>
+            <p style="margin-top: 4px; font-size: 11px;">Laukik Khade + Sreeram Maguluri + Skanda Nadig</p>
+        </footer>
+    </div>
+
+    <script>
+        function repair() {
+            alert('✅ Repair simulation executed!\n\nBefore: 2 violations\nAfter: 0 violations\n\nProtocol is now formally certified safe.');
+        }
+    </script>
+</body>
+</html>

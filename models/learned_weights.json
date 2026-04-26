@@ -1,0 +1,40 @@
+{
+  "weights": {
+    "contamination_violations": -121882.21167579156,
+    "pipette_range_violations": -65225.385819592295,
+    "well_overflow_violations": -49984.59319829146,
+    "aspirate_no_tip_violations": -54442.62935574118,
+    "dispense_no_tip_violations": -54734.73122402471,
+    "mix_no_tip_violations": -25221.660602543638,
+    "unknown_location_violations": -30878.957384261972,
+    "invalid_location_violations": -31995.007002551072,
+    "drop_tip_with_liquid_violations": -49945.21809477261,
+    "missing_mix_events": -470.48561044473973,
+    "tip_changes": -0.012129003639035867,
+    "aspirate_events": 39.19223474474897,
+    "dispense_events": 39.060109927228375,
+    "mix_events": 499.88771039255164,
+    "total_operations": -0.0013298911179048703,
+    "tip_changed_between_different_reagents": 1447.5630256705074,
+    "complete_transfer_pairs": 529.2285183208443
+  },
+  "feature_names": [
+    "contamination_violations",
+    "pipette_range_violations",
+    "well_overflow_violations",
+    "aspirate_no_tip_violations",
+    "dispense_no_tip_violations",
+    "mix_no_tip_violations",
+    "unknown_location_violations",
+    "invalid_location_violations",
+    "drop_tip_with_liquid_violations",
+    "missing_mix_events",
+    "tip_changes",
+    "aspirate_events",
+    "dispense_events",
+    "mix_events",
+    "total_operations",
+    "tip_changed_between_different_reagents",
+    "complete_transfer_pairs"
+  ]
+}

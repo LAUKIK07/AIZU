@@ -1,0 +1,12 @@
+from dataclasses import dataclass
+from typing import List, Literal, Dict
+
+@dataclass
+class Violation:
+    type: str
+    severity: Literal["CRITICAL", "WARNING"]
+    node_id: str
+    path: List[str]
+    message: str
+    invariant: str
+
